@@ -3,6 +3,12 @@ import getConfig from 'next/config'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/router'
 import { getQueryParam, getQueryVariable, isBrowser } from '../lib/utils'
+import {
+  APPEARANCE_MODE_KEY,
+  getAppearanceMode,
+  getDayBounds,
+  resolveIsDark
+} from '@/lib/appearance'
 
 // 在next.config.js中扫描所有主题
 export const { THEMES = [] } = getConfig()?.publicRuntimeConfig || {}
@@ -274,20 +280,30 @@ const fixThemeDOM = () => {
 }
 
 /**
- * 初始化主题 , 优先级 query > cookies > systemPrefer
- * @param isDarkMode
+ * 初始化主题 , 优先级 query > 站点强制深色 > appearance-mode > 旧版记录 > systemPrefer
  * @param updateDarkMode 更改主题ChangeState函数
- * @description 读取cookie中存的用户主题
+ * @param defaultDarkMode 站点配置的默认外观
+ * @description appearance-mode（time/auto/light/dark）见 lib/appearance.js；
+ *              首屏防闪烁脚本在 pages/_document.js，判定规则须与该模块同步
  */
 export const initDarkMode = (updateDarkMode, defaultDarkMode) => {
-  // 查看用户设备浏览器是否深色模型
-  let newDarkMode = isPreferDark()
+  const storedMode = isBrowser
+    ? window.localStorage.getItem(APPEARANCE_MODE_KEY)
+    : null
 
-  // 查看localStorage中用户记录的是否深色模式
-  const userDarkMode = loadDarkModeFromLocalStorage()
-  if (userDarkMode) {
-    newDarkMode = userDarkMode === 'dark' || userDarkMode === 'true'
-    saveDarkModeToLocalStorage(newDarkMode) // 用户手动的才保存
+  // 外观模式：time 按访客本地时间、auto 按系统偏好实时解析
+  let newDarkMode = resolveIsDark(
+    storedMode || getAppearanceMode(),
+    getDayBounds()
+  )
+
+  if (!storedMode) {
+    // 旧版兼容：从未用过外观模式时，仍尊重历史手动开关记录
+    const userDarkMode = loadDarkModeFromLocalStorage()
+    if (userDarkMode) {
+      newDarkMode = userDarkMode === 'dark' || userDarkMode === 'true'
+      saveDarkModeToLocalStorage(newDarkMode) // 用户手动的才保存
+    }
   }
 
   // 如果站点强制设置默认深色，则优先级改过用

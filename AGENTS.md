@@ -153,6 +153,16 @@ Typical validation before a PR: `yarn lint && yarn type-check && yarn test`.
   remixicon-react**（纯 CJS 老包 v1.0.0，生产 webpack 构建下 default import 有踩坑
   记录）；改用 `@tabler/icons-react` 前先确认该图标导出名真实存在（曾因
   `IconMegaphone` 不存在导致构建失败）。
+- **endspace 外观模式（深浅色）**：`lib/appearance.js` 统一解析
+  `localStorage['appearance-mode']`（`time`/`auto`/`light`/`dark`，endspace 默认
+  `time`＝按**访客本地时间**日落后深色；时段可用
+  `localStorage['appearance-sunrise'/'appearance-sunset']` 覆盖，缺省回退
+  `APPEARANCE_DARK_TIME`）。首屏防闪烁脚本内联在 `pages/_document.js`，与
+  `lib/appearance.js` 是同一规则的两份实现，**改判定必须同步两处**（且脚本字符串
+  只能在构建期插值）。运行期对表（60s 轮询跨昼夜自动切换 + 系统偏好监听）与切换
+  UI 在 `themes/endspace/components/FloatingControls.js`（键
+  `ENDSPACE_APPEARANCE_TOGGLE`）。`light/dark` 会镜像写旧版 `darkMode` 键、
+  `time/auto` 会清除它；`themes/theme.js` 的 `initDarkMode` 优先读外观模式键。
 
 ## Important Files
 

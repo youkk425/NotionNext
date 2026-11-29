@@ -90,7 +90,7 @@ const CONFIG = {
   // ============================================
   // 浮动控件 (Floating controls)
   // ============================================
-  /** 右下角胶囊是否显示浅色/深色切换（夜间模式已禁用） */
-  ENDSPACE_WIDGET_DARK_MODE: false
+  /** 右下角胶囊是否显示外观模式切换（time 按访客当地时间 / auto 跟随系统 / light / dark） */
+  ENDSPACE_APPEARANCE_TOGGLE: true
 }
 export default CONFIG

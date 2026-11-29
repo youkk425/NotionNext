@@ -1,38 +1,55 @@
 // eslint-disable-next-line @next/next/no-document-import-in-page
 import BLOG from '@/blog.config'
 import Document, { Head, Html, Main, NextScript } from 'next/document'
+import { getDefaultMode } from '@/lib/appearance'
 
 const isLocalFontAwesome = BLOG.FONT_AWESOME?.startsWith(
   '/vendor/fontawesome/'
 )
 
-// 预先设置深色模式的脚本内容
+// 首屏防闪烁脚本：React 挂载前同步设定 <html> 的深浅色 class
+// 判定规则与 lib/appearance.js 同步维护：
+// appearance-mode（time/auto/light/dark）> 旧版 darkMode 手动记录 > 站点默认模式
+// time 模式取浏览器 new Date()，即访客本地时区，全球各自按当地时间切换
+const darkTimeRange = Array.isArray(BLOG.APPEARANCE_DARK_TIME)
+  ? BLOG.APPEARANCE_DARK_TIME
+  : null
 const darkModeScript = `
 (function() {
-  const darkMode = localStorage.getItem('darkMode')
-
-  const prefersDark =
+  var stored = localStorage.getItem('appearance-mode')
+  var legacy = localStorage.getItem('darkMode')
+  var mode = stored || '${getDefaultMode()}'
+  var prefersDark =
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+  var hour = new Date().getHours()
 
-  const defaultAppearance = '${BLOG.APPEARANCE || 'auto'}'
+  var sr = parseInt(localStorage.getItem('appearance-sunrise'), 10)
+  var ss = parseInt(localStorage.getItem('appearance-sunset'), 10)
+  var hasCustom = !isNaN(sr) && !isNaN(ss)
+  var dayStart = hasCustom ? sr : ${darkTimeRange ? darkTimeRange[1] : 'NaN'}
+  var nightStart = hasCustom ? ss : ${darkTimeRange ? darkTimeRange[0] : 'NaN'}
+  var hasRule =
+    !isNaN(dayStart) && !isNaN(nightStart) && dayStart !== nightStart
+  var isNight =
+    hasRule &&
+    (nightStart > dayStart
+      ? hour >= nightStart || hour < dayStart
+      : hour >= nightStart && hour < dayStart)
 
-  let shouldBeDark = darkMode === 'true' || darkMode === 'dark'
-
-  if (darkMode === null) {
-    if (defaultAppearance === 'dark') {
-      shouldBeDark = true
-    } else if (defaultAppearance === 'auto') {
-      // 检查是否在深色模式时间范围内
-      const date = new Date()
-      const hours = date.getHours()
-      const darkTimeStart = ${BLOG.APPEARANCE_DARK_TIME ? BLOG.APPEARANCE_DARK_TIME[0] : 18}
-      const darkTimeEnd = ${BLOG.APPEARANCE_DARK_TIME ? BLOG.APPEARANCE_DARK_TIME[1] : 6}
-      
-      shouldBeDark = prefersDark || (hours >= darkTimeStart || hours < darkTimeEnd)
-    }
+  var shouldBeDark
+  if (stored === null && legacy !== null) {
+    shouldBeDark = legacy === 'true' || legacy === 'dark'
+  } else if (mode === 'dark') {
+    shouldBeDark = true
+  } else if (mode === 'light') {
+    shouldBeDark = false
+  } else if (mode === 'auto') {
+    shouldBeDark = prefersDark
+  } else {
+    // time：无有效时段配置时退回系统偏好
+    shouldBeDark = hasRule ? isNight : prefersDark
   }
-  
-  // 立即设置 html 元素的类
+
   document.documentElement.classList.add(shouldBeDark ? 'dark' : 'light')
 })()
 `
