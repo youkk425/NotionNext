@@ -28,6 +28,7 @@ import ArticleAdjacent from './components/ArticleAdjacent'
 import FloatingControls from './components/FloatingControls'
 import useViewportScale from './components/useViewportScale'
 import replaceEndspaceSearchResult from './components/searchHighlight'
+import ActivityHeatmap from './components/ActivityHeatmap'
 import CONFIG from './config'
 import { Style } from './style'
 import { IconLoader2 } from '@tabler/icons-react'
@@ -157,7 +158,26 @@ const LayoutBase = (props) => {
  * @returns
  */
 const LayoutIndex = (props) => {
-  return <LayoutPostList {...props} />
+  const showActivityHeatmap = siteConfig(
+    'ENDSPACE_ACTIVITY_HEATMAP',
+    CONFIG.ENDSPACE_ACTIVITY_HEATMAP,
+    props?.NOTION_CONFIG
+  )
+  return (
+    <>
+      {showActivityHeatmap && (
+        <section
+          aria-label="首页文章更新足迹"
+          className="w-full mb-10 border-b border-[var(--endspace-border-base)]"
+        >
+          <div className="py-8 px-1 md:px-2">
+            <ActivityHeatmap posts={props?.posts || []} />
+          </div>
+        </section>
+      )}
+      <LayoutPostList {...props} />
+    </>
+  )
 }
 
 /**
