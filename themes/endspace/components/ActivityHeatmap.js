@@ -3,7 +3,8 @@
 import { siteConfig } from '@/lib/config'
 import { useGlobal } from '@/lib/global'
 import { buildActivityCalendar, toDate } from '@/lib/utils/postActivity'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import CONFIG from '../config'
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六']
@@ -39,7 +40,9 @@ function formatCaptionDate(key, en) {
  * - 无色彩、无图标，仅靠灰阶层次、字重对比与负空间构建视觉。
  */
 export function ActivityHeatmap({ posts = [] }) {
-  const [hovered, setHovered] = useState(null)
+  // tooltip 状态：记录被 hover 的格子索引与其视口坐标。
+  // 用 portal 渲染到 body 并 fixed 定位，避免被网格的 overflow-x:auto 祖先裁剪。
+  const [hovered, setHovered] = useState(null) // { index, x, y }
   const global = useGlobal() || {}
   const { NOTION_CONFIG } = global
   // 优先用全局 lang，兜底走配置；保证 SSR 与客户端一致
@@ -64,6 +67,29 @@ export function ActivityHeatmap({ posts = [] }) {
     () => buildActivityCalendar(posts, anchor ? { now: anchor } : undefined),
     [posts, anchor]
   )
+
+  const showTooltip = useCallback((index, el) => {
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    // fixed 定位用视口坐标；x 居中于格子，并留出 8px 视口边距防止贴边溢出
+    const x = Math.min(Math.max(rect.left + rect.width / 2, 8), window.innerWidth - 8)
+    // y 留出下限，避免首行格子的 tooltip 顶到视口上沿被截断
+    const y = Math.max(rect.top, 44)
+    setHovered({ index, x, y })
+  }, [])
+
+  const clearTooltip = useCallback(() => setHovered(null), [])
+
+  // 页面/容器滚动会让已记录的视口坐标失效，滚动时清除 tooltip
+  useEffect(() => {
+    if (hovered === null) return undefined
+    window.addEventListener('scroll', clearTooltip, true)
+    window.addEventListener('resize', clearTooltip)
+    return () => {
+      window.removeEventListener('scroll', clearTooltip, true)
+      window.removeEventListener('resize', clearTooltip)
+    }
+  }, [hovered, clearTooltip])
 
   // 月份标签：每一列（周）的首行，若该周跨月则在该周第一次出现的月份打标签。
   const monthLabels = useMemo(() => {
@@ -92,7 +118,10 @@ export function ActivityHeatmap({ posts = [] }) {
     )
   }
 
+  const hoveredDay = hovered !== null ? calendar.days[hovered.index] : null
+
   return (
+    <>
     <section
       aria-label={en ? 'Article activity heatmap' : '文章更新足迹热力图'}
       style={{
@@ -163,31 +192,18 @@ export function ActivityHeatmap({ posts = [] }) {
               type="button"
               key={day.date}
               aria-label={`${day.date} · ${day.count} ${en ? 'entries' : '次活动'}`}
-              className="relative rounded-[2px] transition-opacity duration-150 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--endspace-text-primary)]"
+              className="rounded-[2px] transition-opacity duration-150 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--endspace-text-primary)]"
               style={{
                 width: 'var(--hm-cell)',
                 height: 'var(--hm-cell)',
                 background: `var(--hm-l${day.level})`,
-                opacity: hovered !== null && hovered !== index ? 0.55 : 1
+                opacity: hovered !== null && hovered.index !== index ? 0.55 : 1
               }}
-              onMouseEnter={() => setHovered(index)}
-              onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered(index)}
-              onBlur={() => setHovered(null)}
-            >
-              {hovered === index && (
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap px-2 py-1 text-[10px] leading-tight shadow-sm"
-                  style={{
-                    background: 'var(--endspace-text-primary)',
-                    color: 'var(--endspace-bg-base)'
-                  }}
-                >
-                  {formatCaptionDate(day.date, en)} · {day.count} {en ? 'entries' : '次活动'}
-                </span>
-              )}
-            </button>
+              onMouseEnter={e => showTooltip(index, e.currentTarget)}
+              onMouseLeave={clearTooltip}
+              onFocus={e => showTooltip(index, e.currentTarget)}
+              onBlur={clearTooltip}
+            />
           ))}
         </div>
       </div>
@@ -228,6 +244,26 @@ export function ActivityHeatmap({ posts = [] }) {
         }
       `}</style>
     </section>
+
+    {/* tooltip 通过 portal 挂到 body，fixed 定位，彻底脱离网格的 overflow 裁剪与层叠限制 */}
+    {typeof document !== 'undefined' && hoveredDay && createPortal(
+      <span
+        role="tooltip"
+        className="pointer-events-none fixed z-50 whitespace-nowrap px-2 py-1 text-[10px] leading-tight shadow-sm"
+        style={{
+          left: hovered.x,
+          top: hovered.y,
+          transform: 'translate(-50%, calc(-100% - 6px))',
+          // 固定中性对比色：portal 在 body 下，拿不到 #theme-endspace 作用域内的深色变量
+          background: '#18181b',
+          color: '#fafafa'
+        }}
+      >
+        {formatCaptionDate(hoveredDay.date, en)} · {hoveredDay.count} {en ? 'entries' : '次活动'}
+      </span>,
+      document.body
+    )}
+    </>
   )
 }
 
